@@ -1,0 +1,24 @@
+# Keeps the Supabase database awake. The free plan pauses a project after a
+# week with no activity; this makes one tiny read-only request every day.
+# It reads the public URL and anon key from the live app's config.js, so no
+# secrets are stored here. It changes nothing in the app or the data.
+name: Keep CRM database awake
+
+on:
+  schedule:
+    - cron: "17 1 * * *"   # every day, 09:17 Singapore time
+  workflow_dispatch:        # lets you run it by hand from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          cfg=$(curl -fsSL "https://robin200937-create.github.io/bottlebank-crm/config.js?t=$(date +%s)")
+          url=$(printf '%s' "$cfg" | grep -oE 'url: *"[^"]+"' | head -1 | sed -E 's/.*"([^"]+)"/\1/')
+          key=$(printf '%s' "$cfg" | grep -oE 'anonKey: *"[^"]+"' | head -1 | sed -E 's/.*"([^"]+)"/\1/')
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$url/rest/v1/venues?select=id&limit=1" \
+            -H "apikey: $key" -H "Authorization: Bearer $key")
+          echo "Supabase answered HTTP $code"
+          test "$code" = "200"
